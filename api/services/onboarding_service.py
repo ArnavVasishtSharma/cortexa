@@ -1,6 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text, select
 from api.db.database import Base
+from api.db.tenant import use_schema
 from api.models.organization import Organization
 from api.utils.TenantUtils import TenantUtils
 
@@ -46,7 +47,7 @@ class OnboardingService:
         synced_schemas = []
         for schema_name in all_schemas:
             # For each tenant, switch to their schema
-            await self.session.execute(text(f'SET search_path TO "{schema_name}"'))
+            await use_schema(self.session, schema_name)
             
             # Run create_all on the connection
             await connection.run_sync(
@@ -55,5 +56,6 @@ class OnboardingService:
             synced_schemas.append(schema_name)
         
         # Revert search_path to public
-        await self.session.execute(text('SET search_path TO "public"'))
+        await use_schema(self.session, "public")
+        await self.session.commit()
         return synced_schemas

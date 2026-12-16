@@ -64,6 +64,12 @@ class ChatHistoryService:
         result = await self.session.execute(stmt)
         return result.scalars().all()
 
+    async def user_owns_tab(self, chat_tab_id: str, user_id: str) -> bool:
+        stmt = select(self.ChatTabModel.id).where(
+            self.ChatTabModel.id == chat_tab_id, self.ChatTabModel.user_id == user_id
+        )
+        return (await self.session.execute(stmt)).first() is not None
+
     async def get_tab_messages(self, chat_tab_id: str) -> List[ChatHistory]:
         stmt = (
             select(self.ChatHistoryModel)

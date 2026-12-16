@@ -5,28 +5,13 @@ from typing import List
 from api.db.tenant import get_db_public
 from api.services.reserved_subdomain_service import ReservedSubdomainService
 from api.schemas.reserved_subdomain import ReservedSubdomainRead, ReservedSubdomainCreate, ReservedSubdomainUpdate
-from api.middleware.jwt_middleware import get_current_user 
-from api.models.user import UserRole
+from api.middleware.jwt_middleware import require_platform_admin
 
-# This is a placeholder for a proper admin check dependency.
-# In a real app, you would centralize this logic.
-async def get_current_admin_user(user: dict = Depends(get_current_user)):
-    # This check assumes the JWT role claim is reliable.
-    # For a global admin, the JWT should be issued by a separate, global auth system.
-    # For simplicity, we check the role from a standard tenant JWT.
-    if user.get("role") != UserRole.ROLE_ADMIN.value:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You do not have permission to perform this action."
-        )
-    return user
-
-# All routes in this file are for super admin operations.
-# They should be protected and operate on the public schema.
+# The reserved list is platform-wide, so a tenant admin must not be able to edit it
 router = APIRouter(
-    prefix="/admin/reserved-subdomains", 
+    prefix="/admin/reserved-subdomains",
     tags=["Admin - Reserved Subdomains"],
-    dependencies=[Depends(get_current_admin_user)] # Apply security to all routes in this router
+    dependencies=[Depends(require_platform_admin)],
 )
 
 @router.post("/", response_model=ReservedSubdomainRead, status_code=status.HTTP_201_CREATED)

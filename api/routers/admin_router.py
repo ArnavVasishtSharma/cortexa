@@ -2,10 +2,11 @@ from fastapi import APIRouter, Depends, HTTPException
 # File: api/routers/admin_router.py
 from sqlalchemy.ext.asyncio import AsyncSession
 from api.db.tenant import get_db_public
+from api.middleware.jwt_middleware import require_platform_admin
 from api.services.onboarding_service import OnboardingService
 from api.utils.response import create_response
 
-router = APIRouter(prefix="/api/admin", tags=["Admin"])
+router = APIRouter(prefix="/api/admin", tags=["Admin"], dependencies=[Depends(require_platform_admin)])
 
 @router.post("/sync-tenants", summary="Sync all tenant schemas with the latest tables")
 async def sync_tenant_schemas(db: AsyncSession = Depends(get_db_public)):
@@ -14,7 +15,6 @@ async def sync_tenant_schemas(db: AsyncSession = Depends(get_db_public)):
     missing tables in their schemas. Useful after deploying a new feature
     that requires a new table.
     """
-    # This endpoint should be protected by super-admin authentication in a real app.
     onboarding_service = OnboardingService(db)
     synced_schemas = await onboarding_service.sync_all_tenants()
     

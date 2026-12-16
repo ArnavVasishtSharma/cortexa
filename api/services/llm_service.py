@@ -3,7 +3,7 @@ import logging
 from typing import List, Tuple, Optional
 from langchain_openai import ChatOpenAI
 from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain.schema import HumanMessage, SystemMessage
+from langchain_core.messages import HumanMessage, SystemMessage
 from api.models.vector_doc import VectorDoc as VectorDocument
 
 logger = logging.getLogger(__name__)
@@ -31,7 +31,7 @@ class LLMService:
                 if not api_key:
                     raise ValueError("OpenAI API key is required")
                 self._llm = ChatOpenAI(
-                    model="gpt-3.5-turbo",
+                    model=os.getenv("OPENAI_CHAT_MODEL", "gpt-3.5-turbo"),
                     temperature=0.7,
                     openai_api_key=api_key
                 )
@@ -40,7 +40,7 @@ class LLMService:
                 if not api_key:
                     raise ValueError("Google API key is required")
                 self._llm = ChatGoogleGenerativeAI(
-                    model="gemini-1.5-pro",
+                    model=os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash"),
                     temperature=0.7,
                     google_api_key=api_key
                 )
@@ -91,4 +91,4 @@ class LLMService:
             
         except Exception as e:
             logger.error(f"Error generating LLM response: {str(e)}")
-            return f"Sorry, I encountered an error while generating a response: {str(e)}"
+            return "Sorry, I could not generate a response. Please try again."

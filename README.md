@@ -1,164 +1,211 @@
-# RedAgent Backend: Multi-Tenant RAG-as-a-Service Platform
+# Cortexa — Multi-Tenant RAG-as-a-Service Platform
 
-**Live Project:** [**https://redagent.dev**](https://redagent.dev)
+**Cortexa** is a multi-tenant Retrieval-Augmented Generation (RAG) platform designed to help organizations interact intelligently with their private knowledge bases. It transforms internal documents and organizational information into a searchable, conversational AI experience.
 
-RedAgent is a production-grade, multi-tenant RAG (Retrieval-Augmented Generation) platform designed as a scalable SaaS product. It provides organizations with a secure, conversational AI to interact with their private knowledge bases, transforming internal documentation into an intelligent, queryable resource.
+**GitHub Repository:** [ArnavVasishtSharma/Cortexa](https://github.com/ArnavVasishtSharma/cortexa)
 
-## ► The Problem It Solves
+## The Problem It Solves
 
-Many companies possess vast amounts of information locked away in internal documents (PDFs, DOCX, etc.). Retrieving specific, timely information is often inefficient and time-consuming. RedAgent solves this by ingesting this unstructured data and providing a secure, intuitive chatbot interface for users to get instant, context-aware answers.
+Organizations often have large amounts of information stored across internal documents, PDFs, DOCX files, and other resources. Finding relevant information quickly can be inefficient and time-consuming.
 
-## ► Key Features
+Cortexa addresses this problem by providing a document ingestion and retrieval pipeline that enables users to ask natural-language questions and receive context-aware responses grounded in their organization's knowledge base.
 
-- **Multi-Tenant Architecture:** Guarantees complete data isolation and security for each client organization using a **schema-per-tenant** model in PostgreSQL.
-- **Role-Based Access Control (RBAC):** Fine-grained permissions for Client Admins and Users, restricting access to document categories and platform features.
-- **End-to-End RAG Pipeline:** A complete workflow for document management:
-    - **Upload:** Securely upload various document formats (PDF, DOCX, TXT).
-    - **Ingest & Vectorize:** Documents are automatically processed, chunked, and converted into vector embeddings using `pgvector`.
-    - **Retrieve & Generate:** Users receive accurate, context-aware answers from an AI, with responses grounded in the provided documents.
-- **Conversational AI Chat:** An intuitive chat interface for users to query their organization's knowledge base in natural language.
-- **Automated Onboarding:** A seamless, automated system for provisioning new tenants, including schema creation and migration.
-- **Scalable Cloud Infrastructure:** Designed and deployed on AWS to ensure high availability, scalability, and security.
+## Key Features
 
-## ► Architectural Highlights
+- **Multi-Tenant Architecture:** Organization-level data isolation using a schema-per-tenant PostgreSQL architecture.
+- **Role-Based Access Control (RBAC):** Permission management for client administrators and regular users.
+- **End-to-End RAG Pipeline:**
+  - **Document Upload:** Supports PDF, DOCX, and TXT documents.
+  - **Document Ingestion:** Processes documents, extracts content, and divides it into manageable chunks.
+  - **Vectorization:** Generates embeddings and stores them using PostgreSQL with pgvector.
+  - **Retrieval and Generation:** Retrieves relevant document context to generate grounded AI responses.
+- **Conversational AI:** Natural-language interaction with an organization's private knowledge base.
+- **Automated Tenant Onboarding:** Programmatic tenant schema provisioning and database migration.
+- **Cloud Deployment:** Designed for deployment using AWS and Docker.
 
-This platform was architected with security and scalability as first-class citizens.
+## Architectural Highlights
 
-1.  **Schema-per-Tenant Isolation:** Each client organization operates within its own dedicated PostgreSQL schema. This prevents any possibility of data leakage between tenants and allows for independent scaling, backup, and extension for each client.
+### 1. Schema-per-Tenant Isolation
 
-2.  **Dynamic Schema Management:** New tenants are onboarded automatically. The application programmatically creates a new schema and runs all necessary table migrations, making the platform horizontally scalable with minimal operational overhead.
+Each organization operates within its own PostgreSQL schema. This provides logical separation of tenant data and supports organization-specific data management.
 
-3.  **Asynchronous Backend:** Built with **FastAPI** and `asyncpg`, the entire backend is asynchronous, ensuring high performance and throughput for concurrent API requests and data processing tasks.
+### 2. Dynamic Schema Management
 
-4.  **Decoupled RAG Services:** The services for document ingestion, vectorization, and querying are logically separated, allowing for independent maintenance and scaling of the AI pipeline.
+The platform supports automated tenant provisioning. When a new organization is onboarded, the application creates its dedicated schema and executes the required database migrations.
 
-## ► Technology Stack
+### 3. Asynchronous Backend
 
-| Category           | Technologies                                                                   |
-| ------------------ | ------------------------------------------------------------------------------ |
-| **Backend**        | Python, FastAPI                                                                |
-| **Database**       | PostgreSQL, pgvector, SQLAlchemy (Async)                                       |
-| **AI / ML**        | LangChain, OpenAI API, Google Generative AI API                                |
-| **Cloud & DevOps** | AWS, Docker                                                                    |
-| **Authentication** | JWT (JSON Web Tokens), Passlib (for password hashing)                          |
+Built using **FastAPI** and **asyncpg**, the backend uses asynchronous request handling to support concurrent API operations and improve application responsiveness.
 
-## ► Getting Started
+### 4. Decoupled RAG Services
+
+Document ingestion, vectorization, retrieval, and response generation are separated into logical services, making the system easier to maintain and extend.
+
+## Technology Stack
+
+| Category | Technologies |
+|---|---|
+| Backend | Python, FastAPI |
+| Database | PostgreSQL, pgvector, SQLAlchemy (Async) |
+| AI / ML | LangChain, OpenAI API, Google Generative AI API |
+| Cloud & DevOps | AWS, Docker |
+| Authentication | JWT, Passlib |
+| Database Connectivity | asyncpg |
+
+## Getting Started
 
 ### Prerequisites
 
 - Python 3.10+
-- PostgreSQL 12+ with the `pgvector` and `uuid-ossp` extensions enabled.
-- An account with OpenAI or Google for Generative AI API keys.
-- Docker (Recommended for easy database setup).
+- PostgreSQL 12+
+- PostgreSQL extensions: `pgvector` and `uuid-ossp`
+- OpenAI or Google Generative AI API credentials
+- Docker (recommended)
 
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/pratiksontakke/redagent-backend.git
-cd redagent-backend
+git clone https://github.com/ArnavVasishtSharma/cortexa.git
+cd cortexa
 ```
 
 ### 2. Set Up the Environment
 
-Create a virtual environment and install the required dependencies.
+Create and activate a virtual environment:
 
 ```bash
 python -m venv venv
-source venv/bin/activate  # On Windows, use `venv\Scripts\activate`
+
+# macOS / Linux
+source venv/bin/activate
+
+# Windows
+venv\Scripts\activate
+```
+
+Install dependencies:
+
+```bash
 pip install -r requirements.txt
 ```
 
 ### 3. Configure Environment Variables
 
-Create a `.env` file in the project root by copying the example file.
+Create a `.env` file in the project root:
 
 ```bash
 cp .env.example .env
 ```
 
-Now, edit the `.env` file with your specific configurations:
+Configure the required environment variables:
 
 ```env
-# .env
-
-# Database Connection
+# Database
 DATABASE_URL=postgresql+asyncpg://USER:PASSWORD@HOST:PORT/DATABASE_NAME
 
-# JWT Secret Key for Authentication
+# Authentication
 JWT_SECRET_KEY=your_strong_secret_key_here
 
-# AI Provider API Keys (use at least one)
-OPENAI_API_KEY=sk-...
-GOOGLE_API_KEY=AIza...
+# AI Provider API Keys
+OPENAI_API_KEY=your_openai_api_key
+GOOGLE_API_KEY=your_google_api_key
 
-# SMTP Configuration for sending OTP emails
+# SMTP Configuration
 SMTP_HOST=smtp.example.com
 SMTP_PORT=587
 SMTP_USER=your-email@example.com
 SMTP_PASS=your-email-password
-FROM_EMAIL=no-reply@redagent.dev
+FROM_EMAIL=no-reply@example.com
 ```
+
+**Important:** Never commit your `.env` file or expose API keys, database credentials, or authentication secrets.
 
 ### 4. Set Up the Database
 
-The application uses a `public` schema for global data and creates tenant-specific schemas on the fly.
+The application uses a public schema for global platform data and dynamically provisions tenant-specific schemas.
 
-1.  **Connect to PostgreSQL as a superuser:**
-    ```sql
-    psql -U postgres
-    ```
+Connect to PostgreSQL:
 
-2.  **Create the database and enable extensions:**
-    ```sql
-    CREATE DATABASE crm_rag_db;
-    \c crm_rag_db;
-    CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-    CREATE EXTENSION IF NOT EXISTS "pgvector";
-    ```
+```bash
+psql -U postgres
+```
 
-3.  **Run the public schema script:**
-    The application will create the public tables automatically on startup. No manual script run is needed.
+Create the database and enable the required extensions:
+
+```sql
+CREATE DATABASE crm_rag_db;
+
+\c crm_rag_db
+
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+CREATE EXTENSION IF NOT EXISTS "vector";
+```
+
+The application handles public schema initialization during startup.
 
 ### 5. Run the Application
 
-Use Uvicorn to run the FastAPI server.
+Start the FastAPI development server:
 
 ```bash
 uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-The application will be available at `http://localhost:8000`.
-The interactive API documentation (Swagger UI) will be at `http://localhost:8000/docs`.
+Once running, access:
 
-## ► Running Tests
+- **Backend:** http://localhost:8000
+- **API Documentation:** http://localhost:8000/docs
 
-The project includes integration tests to verify key functionalities like the RAG pipeline.
+## Running Tests
 
-**Note:** Ensure the FastAPI server is running before executing the tests. You will also need a valid JWT token from a logged-in user.
+The repository includes integration tests for important application functionality, including document uploads and the RAG pipeline.
 
-1.  **Update the JWT_TOKEN** in `test_rag_complete.py` and `test_upload.py` with a valid token.
-2.  Run the tests:
-    ```bash
-    python test_rag_complete.py
-    python test_upload.py
-    ```
+Ensure the backend is running and configure valid authentication credentials before executing the tests.
 
-## ► API Endpoints
+```bash
+python test_rag_complete.py
+python test_upload.py
+```
 
-The API is organized by features. Key routers include:
+## API Endpoints
 
--   `/api/auth`: User signup, login, and organization creation.
--   `/api/users`: CRUD operations for tenant users (Admin only).
--   `/api/categories`: Management of document categories (Admin only).
--   `/api/kb`: Knowledge Base operations, including document upload, status checks, and RAG queries/chat.
--   `/admin/...`: Super-admin-only routes for platform management.
+The backend exposes API routes organized by functionality:
 
-For a complete and interactive list of all endpoints, please run the application and visit `http://localhost:8000/docs`.
+| Endpoint | Description |
+|---|---|
+| `/api/auth` | User authentication, signup, login, and organization creation |
+| `/api/users` | Tenant user management |
+| `/api/categories` | Document category management |
+| `/api/kb` | Knowledge base operations, document uploads, and RAG queries |
+| `/admin/...` | Platform administration |
 
-## ► Author
+For the complete API reference, start the application and visit `/docs`.
 
-**Pratik Sontakke**
+## Project Attribution
 
--   **GitHub:** [@pratiksontakke](https://github.com/pratiksontakke)
--   **LinkedIn:** [linkedin.com/in/pratik-sontakke](https://www.linkedin.com/in/pratik-sontakke)
--   **Portfolio:** [pratiksontakke.com](http://www.pratiksontakke.com)
+Cortexa is an independently maintained continuation of the RedAgent backend project.
+
+**Original Project Author:** Pratik Sontakke  
+**Original Repository:** [pratiksontakke/redagent-backend](https://github.com/pratiksontakke/redagent-backend)  
+**Original Project Website:** [redagent.dev](https://redagent.dev)
+
+The original project and its contributions are acknowledged with respect to the permission granted for this continuation.
+
+**Maintainer:** Arnav Vasisht Sharma  
+**GitHub:** [@ArnavVasishtSharma](https://github.com/ArnavVasishtSharma)
+
+---
+
+*Built around the idea of making organizational knowledge accessible through secure, context-aware AI.*
+
+## Setup notes
+
+- `pip install -r requirements.txt` (versions are pinned; `requirements-dev.txt` adds the test tools).
+- PostgreSQL needs the `vector` extension (`CREATE EXTENSION vector;`).
+- Required environment variables: `DATABASE_URL`, `JWT_SECRET_KEY`, `GOOGLE_API_KEY` or `OPENAI_API_KEY`, and
+  `PLATFORM_ADMIN_KEY` (sent as the `X-Platform-Key` header to call `/api/admin/*`; those routes return 403 if it is unset).
+  Optional: `GEMINI_CHAT_MODEL`, `OPENAI_CHAT_MODEL`.
+- Embeddings are 768-dimensional (`gemini-embedding-001` or `text-embedding-3-small`). Documents embedded with an older
+  model must be deleted and re-uploaded, because vectors from different models cannot be compared.
+- `create-organization` now requires the `otp` the user received from `/api/auth/signup`.
+- Tests: `pytest` against a PostgreSQL database with pgvector (see the header of `tests/test_fixes.py`).

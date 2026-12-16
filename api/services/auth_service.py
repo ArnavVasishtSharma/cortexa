@@ -25,8 +25,8 @@ class AuthService:
         self.session = session
 
     async def signup(self, email: str):
-        otp_code = random.randint(100000, 999999)
-        expires_at = datetime.datetime.now() + datetime.timedelta(minutes=5)
+        otp_code = 100000 + secrets.randbelow(900000)
+        expires_at = datetime.datetime.utcnow() + datetime.timedelta(minutes=5)
         org = await self.session.execute(select(Organization).where(Organization.email == email))
         if org.scalar_one_or_none():
             raise HTTPException(status_code=400, detail="Organization already exists with this email")
@@ -73,6 +73,14 @@ class AuthService:
         unique_slug = secrets.token_hex(8)
         schema_name = f"{subdomain}_{unique_slug}"
         async with self.session.begin():
+            otp_entry = (await self.session.execute(
+                select(OTP).where(OTP.email == payload.email).with_for_update()
+            )).scalar_one_or_none()
+            if (not otp_entry or otp_entry.otp != payload.otp
+                    or otp_entry.expires_at < datetime.datetime.utcnow()):
+                raise HTTPException(status_code=400, detail="Invalid or expired OTP")
+            await self.session.delete(otp_entry)  # single use; restored if anything below fails
+
             stmt_reserved = select(ReservedSubdomain).where(ReservedSubdomain.subdomain == subdomain)
             result_reserved = await self.session.execute(stmt_reserved)
             if result_reserved.scalar_one_or_none():

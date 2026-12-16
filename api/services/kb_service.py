@@ -7,7 +7,7 @@ from sqlalchemy import select, update, and_, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.db.database import AsyncSessionLocal
-from api.db.tenant import tenant_schema
+from api.db.tenant import tenant_schema, use_schema
 from api.models.category import Category, get_category_model
 from api.models.knowledge_base import KnowledgeBase, get_knowledge_base_model, KBStatus
 from api.schemas.rag_schemas import VectorDocumentCreate
@@ -291,7 +291,7 @@ class KnowledgeBaseService:
 
     async def _set_search_path(self, db_session: AsyncSession, tenant_schema: str) -> None:
         """Set the search path for the database session."""
-        await db_session.execute(text(f'SET search_path TO "{tenant_schema}"'))
+        await use_schema(db_session, tenant_schema)
 
     @staticmethod
     async def extract_text_from_file(file_content: bytes, mime_type: str) -> str:

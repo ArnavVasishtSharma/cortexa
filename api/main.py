@@ -1,4 +1,5 @@
-import traceback
+import logging
+import os
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from contextlib import asynccontextmanager
@@ -20,6 +21,8 @@ from api.models.category import Category
 from api.models.vector_doc import VectorDoc
 from api.routers.reserved_subdomain_router import router as reserved_subdomain_router
 
+logger = logging.getLogger(__name__)
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
@@ -27,6 +30,8 @@ async def lifespan(app: FastAPI):
     Tenant-specific tables are created dynamically during the onboarding process.
     """
     async with engine.begin() as conn:
+        # pgvector must exist before any Vector column is created
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         # Create enum types first before creating tables
         await conn.execute(text("""
             DO $$ 
@@ -70,14 +75,14 @@ app.add_middleware(
     CORSMiddleware,
     # allow_origin_regex=origin_regex,
     allow_credentials=False,
-    allow_origins = ["*"],
+    allow_origins=[o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if o.strip()],
     allow_methods=["*"],
     allow_headers=["*", "X-Tenant-ID"],
 )
 app.add_middleware(TenantMiddleware)
 
 @app.exception_handler(HTTPException)
-async def global_exception_handler(request: Request, exc: HTTPException):
+async def http_exception_handler(request: Request, exc: HTTPException):
      return JSONResponse(
         status_code=exc.status_code,
         content=ErrorResponse(
@@ -89,15 +94,12 @@ async def global_exception_handler(request: Request, exc: HTTPException):
 
 
 @app.exception_handler(Exception)
-async def global_exception_handler(request: Request, exc: Exception):
-    stack_trace = traceback.format_exc()
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    # Full details go to the server log only, never to the client
+    logger.error("Unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
     return JSONResponse(
         status_code=500,
-        content=ErrorResponse(
-            stack=stack_trace,
-            message="Interal Server Error",
-            success=False
-        ).model_dump()
+        content=ErrorResponse(stack=None, message="Internal Server Error", success=False).model_dump(),
     )
 
 @app.get("/")

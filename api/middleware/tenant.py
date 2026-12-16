@@ -1,5 +1,6 @@
 from fastapi import Header, Request, HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse
 from sqlalchemy import select, text
 from api.db.tenant import tenant_schema 
 from api.db.database import AsyncSessionLocal 
@@ -25,13 +26,12 @@ class TenantMiddleware(BaseHTTPMiddleware):
         async with AsyncSessionLocal() as session:
             # The database logic remains the same. We still look up the organization
             # in the public schema to get the actual schema name.
-            await session.execute(text('SET search_path TO "public"'))
             stmt = select(Organization).where(Organization.subdomain == subdomain)
             result = await session.execute(stmt)
             organization = result.scalar_one_or_none()
             
             if not organization:
-                raise HTTPException(status_code=404, detail=f"Workspace '{subdomain}' not found. Check the X-Tenant-ID header.")
+                return JSONResponse(status_code=404, content={"success": False, "message": "Workspace not found. Check the X-Tenant-ID header."})
             
             schema_name = organization.schema_name
         

@@ -17,14 +17,14 @@ from api.schemas.chat_history import (
     ChatInitiateResponse,
 )
 from api.services.chat_service import ChatHistoryService
-from api.middleware.jwt_middleware import get_current_user
+from api.middleware.jwt_middleware import get_current_user, require_admin
 from api.services.rag_service import RAGService
 from api.services.llm_service import LLMService
 
 # Initialize the router
 router = APIRouter(prefix="/api/chat", tags=["Chat"])
 
-@router.post("/", response_model=ChatHistoryRead, status_code=201, summary="Create a new chat history record")
+@router.post("/", response_model=ChatHistoryRead, status_code=201, dependencies=[Depends(require_admin)], summary="Create a new chat history record")
 async def create_chat_history(
     data: ChatHistoryCreate,
     db: AsyncSession = Depends(get_db_tenant) # <-- Use the tenant session
@@ -38,7 +38,7 @@ async def create_chat_history(
     return new_record
 
 
-@router.get("/", response_model=List[ChatHistoryRead], summary="Get all chat history records for the tenant")
+@router.get("/", response_model=List[ChatHistoryRead], dependencies=[Depends(require_admin)], summary="Get all chat history records for the tenant")
 async def get_chat_history(
     db: AsyncSession = Depends(get_db_tenant) # <-- Use the tenant session
 ):
@@ -76,9 +76,12 @@ async def list_chat_tabs(
 @router.get("/tabs/{tab_id}/messages", response_model=List[ChatHistoryRead], summary="List messages in a session")
 async def list_tab_messages(
     tab_id: str,
+    current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db_tenant),
 ):
     service = ChatHistoryService(db)
+    if not await service.user_owns_tab(tab_id, current_user["sub"]):
+        raise HTTPException(status_code=404, detail="Chat not found")
     messages = await service.get_tab_messages(tab_id)
     return messages
 
@@ -92,6 +95,8 @@ async def send_message(
 ):
     # Build prior conversation context
     service = ChatHistoryService(db)
+    if not await service.user_owns_tab(tab_id, current_user["sub"]):
+        raise HTTPException(status_code=404, detail="Chat not found")
     history_context = await service.build_history_context(tab_id)
 
     # RAG: get accessible categories for this user and search

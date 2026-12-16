@@ -1,63 +1,57 @@
-from contextvars import ContextVar
+import hmac
+import os
+
+from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-import jwt
-from fastapi import Depends, FastAPI, Request, HTTPException, status
-from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.responses import JSONResponse
+from sqlalchemy import text
 
-from api import config
+from api.db.database import AsyncSessionLocal
+from api.db.tenant import tenant_schema, use_schema
 from api.utils.security import decode_jwt_token
-from api.db.tenant import tenant_schema
 
-# --- Configuration ---
+reusable_oauth2 = HTTPBearer(scheme_name="Bearer", auto_error=False)
 
-SECRET_KEY = config.JWT_SECRET_KEY
-ALGORITHM = "HS256"
 
-reusable_oauth2 = HTTPBearer(
-    scheme_name="Bearer",
-    description="Enter your JWT token in the format 'Bearer <token>'",
-    auto_error=False  # We will handle errors manually to provide custom messages
-)
+def _unauthorized(detail: str) -> HTTPException:
+    return HTTPException(status.HTTP_401_UNAUTHORIZED, detail, {"WWW-Authenticate": "Bearer"})
+
 
 async def get_current_user(
     auth: HTTPAuthorizationCredentials | None = Depends(reusable_oauth2),
 ) -> dict:
-    """
-    A dependency to validate the JWT token and return the user payload.
-    This will be applied to the router.
-    """
-    if auth is None or auth.scheme != "Bearer":
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication credentials were not provided",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    remove_bearer = "Bearer "
-    token = auth.credentials[len(remove_bearer):] if auth.credentials.startswith(remove_bearer) else auth.credentials
-    try:
-        payload = decode_jwt_token(token=token)
-        current_schema=tenant_schema.get()
-        print(current_schema,tenant_schema.get(),"TENANTT")
-        if current_schema!=payload.get("tenant"):
-            raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid Token 1",
-            headers={"WWW-Authenticate": "Bearer"},
-            )
-        else:
-            return payload
-    except jwt.ExpiredSignatureError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token has expired",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    except jwt.PyJWTError:
-        # Catches any other JWT-related error (invalid signature, etc.)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Could not validate credentials",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    
+    """Authentication: who is calling, and do they belong to this tenant?"""
+    if auth is None:
+        raise _unauthorized("Authentication credentials were not provided")
+    payload = decode_jwt_token(auth.credentials)
+
+    schema = tenant_schema.get()
+    if schema == "public" or schema != payload.get("tenant"):
+        raise _unauthorized("Token is not valid for this workspace")
+
+    # Read the role from the database, so a demoted or deleted user loses
+    # access immediately instead of when the token expires.
+    async with AsyncSessionLocal() as session:
+        await use_schema(session, schema)
+        row = (await session.execute(
+            text("SELECT role::text, is_owner FROM users WHERE id = :id"),
+            {"id": payload.get("sub")},
+        )).first()
+    if row is None:
+        raise _unauthorized("User no longer exists")
+    return {**payload, "role": row[0], "is_owner": bool(row[1])}
+
+
+async def require_admin(user: dict = Depends(get_current_user)) -> dict:
+    """Authorization: is this user an admin of their own organisation?"""
+    if user["role"] != "ROLE_ADMIN":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Admin role required")
+    return user
+
+
+async def require_platform_admin(x_platform_key: str | None = Header(None)) -> None:
+    """For operations across all tenants. A tenant admin must not pass this."""
+    expected = os.getenv("PLATFORM_ADMIN_KEY")
+    if not expected or not x_platform_key or not hmac.compare_digest(
+        x_platform_key.encode(), expected.encode()
+    ):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Platform admin key required")

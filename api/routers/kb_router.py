@@ -17,7 +17,7 @@ from api.services.llm_service import LLMService
 from api.middleware.jwt_middleware import get_current_user
 from api.services.chat_service import ChatHistoryService
 from api.schemas.chat_history import ChatHistoryCreate
-from api.db.tenant import get_db_tenant
+from api.db.tenant import get_db_tenant, use_schema
 from api.services.kb_service import KnowledgeBaseService
 
 
@@ -286,7 +286,7 @@ async def chat_with_kb(
     """Chat with the knowledge base using RAG-powered responses."""
     try:
         # Set tenant search path
-        await db_session.execute(text(f'SET search_path TO "{current_user["tenant"]}"'))
+        await use_schema(db_session, current_user["tenant"])
         
         # Get accessible categories
         accessible_categories = await rag_service.get_accessible_categories(
@@ -366,7 +366,7 @@ async def kb_health_check(
     """Health check endpoint to verify KB service and background task functionality."""
     try:
         # Test database connection
-        await db_session.execute(text(f'SET search_path TO "{current_user["tenant"]}"'))
+        await use_schema(db_session, current_user["tenant"])
         result = await db_session.execute(text("SELECT 1"))
         db_ok = result.scalar() == 1
         
@@ -397,7 +397,6 @@ async def kb_health_check(
         logger.error(f"Health check failed: {str(e)}")
         return {
             "status": "unhealthy",
-            "error": str(e),
             "tenant": current_user["tenant"]
         }
 

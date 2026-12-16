@@ -5,7 +5,7 @@ from api.config import DATABASE_URL
 class Base(DeclarativeBase):
     pass
 
-engine = create_async_engine(DATABASE_URL, echo=True, future=True)
+engine = create_async_engine(DATABASE_URL, echo=False, future=True)
 AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
 async def get_unscoped_db_session() -> AsyncSession:

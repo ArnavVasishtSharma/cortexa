@@ -5,8 +5,7 @@ from typing import List, Dict, Any, Optional, Tuple
 from datetime import datetime
 import asyncio
 
-from langchain.text_splitter import RecursiveCharacterTextSplitter
-from langchain_community.vectorstores.pgvector import PGVector
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_openai import OpenAIEmbeddings
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 
@@ -15,11 +14,13 @@ from api.models.user import user_categories, User
 from api.models.knowledge_base import KnowledgeBase, KBStatus
 from api.models.vector_doc import VectorDoc, get_vector_doc_model
 from api.schemas.rag_schemas import VectorDocumentCreate
-from api.db.database import AsyncSessionLocal
+from api.db.tenant import use_schema
 from sqlalchemy import select, and_, or_, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
+
+EMBEDDING_DIM = 768  # must match Vector(768) in models/vector_doc.py
 
 
 class RAGService:
@@ -58,7 +59,7 @@ class RAGService:
         # Log the configuration
         logger.info(f"RAG Service initialized with model: {embedding_model}")
         if self.api_key:
-            logger.info(f"API key loaded: {self.api_key[:10]}...")
+            logger.info("Embedding API key loaded")
         else:
             logger.warning(f"No API key found for {embedding_model} model")
     
@@ -69,12 +70,17 @@ class RAGService:
             if self.embedding_model == "openai":
                 if not self.api_key:
                     raise ValueError("OpenAI API key is required")
-                self._embeddings = OpenAIEmbeddings(openai_api_key=self.api_key)
+                self._embeddings = OpenAIEmbeddings(
+                    model="text-embedding-3-small",
+                    dimensions=EMBEDDING_DIM,
+                    openai_api_key=self.api_key,
+                )
             elif self.embedding_model == "google":
                 if not self.api_key:
                     raise ValueError("Google API key is required")
                 self._embeddings = GoogleGenerativeAIEmbeddings(
-                    model="models/embedding-001",
+                    model="models/gemini-embedding-001",
+                    output_dimensionality=EMBEDDING_DIM,
                     google_api_key=self.api_key
                 )
             else:
@@ -213,9 +219,6 @@ class RAGService:
         """
         try:
             # Note: This method assumes the search_path is already set by the caller
-            # Ensure schema has expected columns/types
-            await self._ensure_vector_doc_schema(db_session)
-            
             # Create dynamic model for tenant schema
             if tenant_schema != "public":
                 # Create VectorDocModel only - avoid creating other models that might already exist
@@ -248,30 +251,6 @@ class RAGService:
             logger.error(f"Error storing vector documents: {str(e)}")
             raise
 
-    async def _ensure_vector_doc_schema(self, db_session: AsyncSession) -> None:
-        """Best-effort guard to align vector_doc schema at runtime.
-        - Adds doc_metadata column if missing
-        - Adjusts embedding dimension to 768 if different
-        """
-        try:
-            # Add doc_metadata column if it does not exist
-            await db_session.execute(
-                text("ALTER TABLE vector_doc ADD COLUMN IF NOT EXISTS doc_metadata JSON")
-            )
-            # Attempt to set embedding to vector(768) if not already
-            try:
-                await db_session.execute(
-                    text("ALTER TABLE vector_doc ALTER COLUMN embedding TYPE vector(768)")
-                )
-            except Exception:
-                # Ignore if type is already compatible or cannot be altered
-                pass
-            await db_session.commit()
-        except Exception:
-            # Non-fatal; proceed with inserts and let DB surface concrete errors if any
-            await db_session.rollback()
-            return
-    
     async def search_similar_documents(
         self,
         query: str,
@@ -296,72 +275,31 @@ class RAGService:
         """
         try:
             # Note: This method assumes the search_path is already set by the caller
-            # Generate embedding for the query
-            query_embedding = await self._generate_embeddings([query])
-            query_vector = query_embedding[0]
-            # Normalize to plain Python list to avoid numpy truthiness issues
-            if hasattr(query_vector, "tolist"):
-                query_vector = query_vector.tolist()
-            
-            # Create dynamic model for tenant schema
+            # Queries and documents are embedded with different task types
+            query_vector = await self.embeddings.aembed_query(query)
+
             if tenant_schema != "public":
                 VectorDocModel = get_vector_doc_model(tenant_schema)
             else:
                 VectorDocModel = VectorDoc
-                
-            # Build the search query with role-based access control
-            search_query = select(VectorDocModel).where(
-                and_(
-                    VectorDocModel.category_id.in_(category_ids),
-                    # Add vector similarity search here when pgvector is properly configured
-                )
-            ).limit(top_k)
-            
-            # For now, return basic search results
-            # TODO: Implement proper vector similarity search with pgvector
+
+            # PostgreSQL ranks every permitted chunk by cosine distance (<=>)
+            # and only then applies LIMIT.
+            distance = VectorDocModel.embedding.cosine_distance(query_vector)
+            search_query = (
+                select(VectorDocModel, distance.label("distance"))
+                .where(VectorDocModel.category_id.in_(category_ids))
+                .order_by(distance)
+                .limit(top_k)
+            )
             result = await db_session.execute(search_query)
-            documents = result.scalars().all()
-            
-            # Calculate basic similarity scores (placeholder)
-            results = []
-            for doc in documents:
-                # Normalize stored embedding to list
-                doc_embedding = doc.embedding
-                if hasattr(doc_embedding, "tolist"):
-                    doc_embedding = doc_embedding.tolist()
-                # Skip if shape mismatches
-                if doc_embedding is None:
-                    continue
-                if len(doc_embedding) != len(query_vector):
-                    continue
-                similarity = self._calculate_cosine_similarity(query_vector, doc_embedding)
-                results.append((doc, similarity))
-            
-            # Sort by similarity score
-            results.sort(key=lambda x: x[1], reverse=True)
-            
-            return results[:top_k]
-            
+
+            # similarity = 1 - cosine distance
+            return [(doc, 1.0 - float(dist)) for doc, dist in result.all()]
+
         except Exception as e:
             logger.error(f"Error searching documents: {str(e)}")
             raise
-    
-    def _calculate_cosine_similarity(self, vec1: List[float], vec2: List[float]) -> float:
-        """Calculate cosine similarity between two vectors."""
-        try:
-            if len(vec1) != len(vec2):
-                return 0.0
-            
-            dot_product = sum(a * b for a, b in zip(vec1, vec2))
-            norm_a = sum(a * a for a in vec1) ** 0.5
-            norm_b = sum(b * b for b in vec2) ** 0.5
-            
-            if norm_a == 0 or norm_b == 0:
-                return 0.0
-            
-            return dot_product / (norm_a * norm_b)
-        except Exception:
-            return 0.0
     
     async def get_accessible_categories(
         self,
@@ -382,7 +320,7 @@ class RAGService:
         """
         try:
             # Set the search path to the tenant's schema
-            await db_session.execute(text(f'SET search_path TO "{tenant_schema}"'))
+            await use_schema(db_session, tenant_schema)
             
             # Check if user is owner; if yes, they get access to all categories
             owner_result = await db_session.execute(
