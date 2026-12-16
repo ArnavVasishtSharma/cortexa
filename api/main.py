@@ -71,6 +71,7 @@ app = FastAPI(
 
 # origin_regex = r"^https?:\/\/((localhost(:\d+)?)|([a-z0-9-]+\.redagent\.dev))$"
 
+app.add_middleware(TenantMiddleware)  # added first = runs inside CORS
 app.add_middleware(
     CORSMiddleware,
     # allow_origin_regex=origin_regex,
@@ -79,7 +80,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*", "X-Tenant-ID"],
 )
-app.add_middleware(TenantMiddleware)
 
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):

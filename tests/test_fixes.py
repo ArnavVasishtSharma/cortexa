@@ -131,3 +131,11 @@ def test_search_path_does_not_stick_to_pooled_connections(org):
         return schema, path
     schema, path = asyncio.run(run())
     assert schema not in path
+
+
+# ---------- 5. middleware order ----------
+def test_unknown_tenant_404_has_cors_headers(client):
+    r = client.get("/api/users/", headers={"X-Tenant-ID": "does-not-exist",
+                                           "Origin": "http://localhost:3000"})
+    assert r.status_code == 404
+    assert r.headers.get("access-control-allow-origin") == "http://localhost:3000"

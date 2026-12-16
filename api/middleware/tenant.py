@@ -37,9 +37,10 @@ class TenantMiddleware(BaseHTTPMiddleware):
         
         # Set the schema for this request's context
         token = tenant_schema.set(schema_name)
-        response = await call_next(request)
-        tenant_schema.reset(token)
-        return response
+        try:
+            return await call_next(request)
+        finally:
+            tenant_schema.reset(token)
     
 
 
